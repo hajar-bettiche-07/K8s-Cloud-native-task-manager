@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Task Manager{% endblock %}
+
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="subtitle">Overview of your tasks</p>
+  </div>
+  <a href="{{ url_for('new_task') }}" class="btn btn-primary">+ Add Task</a>
+</header>
+
+<section class="stats">
+  <a class="stat-card" href="{{ url_for('index') }}">
+    <span class="stat-label">Total Tasks</span>
+    <span class="stat-value">{{ stats.total }}</span>
+  </a>
+  <a class="stat-card" href="{{ url_for('index', status='To Do') }}">
+    <span class="stat-label">To Do</span>
+    <span class="stat-value">{{ stats.todo }}</span>
+  </a>
+  <a class="stat-card" href="{{ url_for('index', status='In Progress') }}">
+    <span class="stat-label">In Progress</span>
+    <span class="stat-value">{{ stats.in_progress }}</span>
+  </a>
+  <a class="stat-card" href="{{ url_for('index', status='Done') }}">
+    <span class="stat-label">Completed</span>
+    <span class="stat-value">{{ stats.done }}</span>
+  </a>
+</section>
+
+<nav class="filters" aria-label="Filter tasks by status">
+  <a href="{{ url_for('index') }}" class="filter {{ 'active' if not current_filter }}">All</a>
+  {% for s in statuses %}
+  <a href="{{ url_for('index', status=s) }}" class="filter {{ 'active' if current_filter == s }}">{{ s }}</a>
+  {% endfor %}
+</nav>
+
+{% if tasks %}
+<div class="table-card">
+  <table>
+    <thead>
+      <tr>
+        <th>Task</th>
+        <th>Status</th>
+        <th>Priority</th>
+        <th>Created</th>
+        <th class="col-actions">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for task in tasks %}
+      <tr>
+        <td>
+          <div class="task-title">{{ task.title }}</div>
+          {% if task.description %}<div class="task-desc">{{ task.description }}</div>{% endif %}
+        </td>
+        <td><span class="badge status-{{ task.status|lower|replace(' ', '-') }}">{{ task.status }}</span></td>
+        <td><span class="badge priority-{{ task.priority|lower }}">{{ task.priority }}</span></td>
+        <td class="nowrap">{{ task.created_at.strftime('%b %d, %Y %H:%M') }}</td>
+        <td class="col-actions">
+          <a href="{{ url_for('edit_task', task_id=task.id) }}" class="btn btn-small">Edit</a>
+          <form method="post" action="{{ url_for('delete_task', task_id=task.id) }}"
+                class="inline-form" data-confirm="Delete this task? This action cannot be undone.">
+            <button type="submit" class="btn btn-small btn-danger">Delete</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state">
+  {% if current_filter %}
+    <h2>No "{{ current_filter }}" tasks</h2>
+    <p>Nothing matches this filter yet.</p>
+    <a href="{{ url_for('index') }}" class="btn">Clear filter</a>
+  {% else %}
+    <h2>No tasks yet</h2>
+    <p>Create your first task to get started.</p>
+    <a href="{{ url_for('new_task') }}" class="btn btn-primary">+ Add Task</a>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}
