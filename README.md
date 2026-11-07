@@ -440,10 +440,6 @@ Potential improvements include:
 
 The current implementation demonstrates Pod-level self-healing but does not provide multi-node high availability or database failover.
 
-## Repository
-
-**GitHub:** https://github.com/hajar-bettiche-07/K8s-Cloud-native-task-manager
-
 ## Author
 
 **Hajar Bettiche**
