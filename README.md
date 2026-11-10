@@ -23,7 +23,6 @@ The application follows a two-tier architecture:
 - **Application Layer:** Flask handles HTTP requests, business logic, and CRUD operations through SQLAlchemy.
 - **Database Layer:** PostgreSQL provides persistent storage for task records.
 
-
 ### Kubernetes Architecture
 
 The application is deployed on a local Kubernetes cluster using Minikube. Flask runs with three replicas, while PostgreSQL uses persistent storage through a PersistentVolumeClaim.
@@ -32,7 +31,7 @@ The application is deployed on a local Kubernetes cluster using Minikube. Flask 
 flowchart TB
     U["User / Browser"]
     PF["Port Forwarding<br/>localhost:5001"]
-    
+
     subgraph K8S["Kubernetes Cluster - Minikube"]
         FS["Flask Service<br/>ClusterIP : 5000"]
 
@@ -82,7 +81,6 @@ flowchart TB
 - **Flask Deployment:** Maintains the desired number of Pods and automatically replaces failed instances.
 - **PostgreSQL Service:** Enables internal database communication using Kubernetes DNS.
 - **PersistentVolumeClaim:** Provides persistent storage for PostgreSQL data.
-
 
 Kubernetes Services provide stable internal communication between application components. Flask Pods connect to the PostgreSQL Service using Kubernetes DNS.
 
@@ -140,7 +138,7 @@ task-manager/
 │   │   ├── base.html
 │   │   ├── index.html
 │   │   └── task_form.html
-│   └── app.py
+│   │   └── app.py
 ├── k8s/
 │   ├── flask.yaml
 │   └── postgres.yaml
@@ -175,22 +173,26 @@ cd K8s-Cloud-native-task-manager
 
 ### Configure Environment Variables
 
-Create a `.env` file in the project root:
-
-```dotenv
-POSTGRES_PASSWORD=taskpass
-SECRET_KEY=replace-with-a-random-secret
-```
-
-Generate a random Flask secret key using:
+Generate unique credentials locally and save them in a `.env` file in the project root:
 
 ```bash
-python3 -c "import secrets; print(secrets.token_hex(32))"
+python3 - <<'PYCODE'
+from pathlib import Path
+import secrets
+
+password = secrets.token_hex(24)
+flask_key = secrets.token_hex(32)
+
+Path('.env').write_text(
+    f'POSTGRES_PASSWORD={password}\nSECRET_KEY={flask_key}\n'
+)
+
+Path('.env').chmod(0o600)
+print('Local .env file created with randomly generated credentials.')
+PYCODE
 ```
 
-Replace the sample `SECRET_KEY` value with the generated key.
-
-The password shown above is for local demonstration only.
+**Security:** Never commit `.env` or real credentials to Git. Ensure `.env` is listed in `.gitignore`. The generated credentials are for your local environment; do not paste their values into this README.
 
 ## Deployment with Docker Compose
 
@@ -260,22 +262,65 @@ The image is loaded into Minikube so that Kubernetes can use it without pulling 
 
 ### 3. Create Kubernetes Secrets
 
+Use the credentials already generated in your local `.env` file.
+
+The following commands create temporary files with restricted permissions, then import them into Kubernetes Secrets without putting the secret values directly in the command arguments.
+
+```bash
+python3 - <<'PYCODE'
+from pathlib import Path
+from urllib.parse import quote
+
+values = dict(
+    line.split('=', 1)
+    for line in Path('.env').read_text().splitlines()
+    if '=' in line
+)
+
+password = values['POSTGRES_PASSWORD']
+flask_key = values['SECRET_KEY']
+
+secret_dir = Path('.local-k8s-secrets')
+secret_dir.mkdir(mode=0o700, exist_ok=True)
+
+for filename, value in {
+    'password': password,
+    'database-url': f"postgresql+psycopg://taskuser:{quote(password, safe='')}@postgres:5432/taskdb",
+    'secret-key': flask_key,
+}.items():
+    path = secret_dir / filename
+    path.write_text(value)
+    path.chmod(0o600)
+PYCODE
+```
+
 Create the PostgreSQL Secret:
 
 ```bash
 minikube kubectl -- create secret generic postgres-secret \
-  --from-literal=password=taskpass
+  --from-file=password=.local-k8s-secrets/password
 ```
 
 Create the Flask Secret:
 
 ```bash
 minikube kubectl -- create secret generic flask-secret \
-  --from-literal=database-url='postgresql+psycopg://taskuser:taskpass@postgres:5432/taskdb' \
-  --from-literal=secret-key='replace-with-a-random-secret'
+  --from-file=database-url=.local-k8s-secrets/database-url \
+  --from-file=secret-key=.local-k8s-secrets/secret-key
 ```
 
-These are example credentials for a local lab environment. Use secure credentials and appropriate secret management for real deployments.
+Remove the temporary credential files:
+
+```bash
+rm -rf .local-k8s-secrets
+```
+
+**Security notes:**
+
+- Add `.local-k8s-secrets/` to `.gitignore`.
+- Never commit actual credentials or Kubernetes Secret values.
+- The commands assume that the PostgreSQL user, database, and Secret keys match the Kubernetes manifests (`taskuser`, `taskdb`, `password`, `database-url`, and `secret-key`).
+- For production environments, use a dedicated secret management solution.
 
 ### 4. Deploy PostgreSQL
 
